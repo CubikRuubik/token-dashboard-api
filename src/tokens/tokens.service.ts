@@ -1,13 +1,6 @@
 import { Injectable } from '@nestjs/common'
 import { PrismaService } from '../prisma/prisma.service'
-
-export type CreateTokenDto = {
-  address: string
-  name: string
-  symbol: string
-  decimals: number
-  chainId: number
-}
+import { CreateTokenDto } from './create-token.dto'
 
 @Injectable()
 export class TokensService {

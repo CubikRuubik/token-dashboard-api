@@ -3,7 +3,9 @@ import {
   Query, Param, Body,
   HttpCode, ParseIntPipe, BadRequestException,
 } from '@nestjs/common'
-import { TokensService, CreateTokenDto } from './tokens.service'
+import { isAddress } from 'viem'
+import { TokensService } from './tokens.service'
+import { CreateTokenDto } from './create-token.dto'
 
 @Controller('tokens')
 export class TokensController {
@@ -11,17 +13,16 @@ export class TokensController {
 
   @Get()
   findAll(@Query('chainId') chainId: string) {
-    if (!chainId) throw new BadRequestException('chainId query param is required')
-    return this.tokens.findAll(Number(chainId))
+    const id = Number(chainId)
+    if (!chainId || isNaN(id) || id < 1) {
+      throw new BadRequestException('chainId must be a positive integer')
+    }
+    return this.tokens.findAll(id)
   }
 
   @Post()
   @HttpCode(201)
   create(@Body() dto: CreateTokenDto) {
-    const { address, name, symbol, decimals, chainId } = dto
-    if (!address || !name || !symbol || decimals === undefined || !chainId) {
-      throw new BadRequestException('address, name, symbol, decimals, and chainId are required')
-    }
     return this.tokens.upsert(dto)
   }
 
