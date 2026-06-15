@@ -6,6 +6,7 @@ import { PrismaService } from '../prisma/prisma.service'
 @Injectable()
 export class IndexerService implements OnModuleInit {
   private readonly watching = new Set<string>()
+  private readonly unwatchers = new Map<string, () => void>()
   private client: ReturnType<typeof createPublicClient>
 
   constructor(private readonly prisma: PrismaService) {
@@ -37,7 +38,7 @@ export class IndexerService implements OnModuleInit {
 
     console.log(`[indexer] Watching ${address} (decimals: ${decimals})`)
 
-    this.client.watchContractEvent({
+    const unwatch = this.client.watchContractEvent({
       address,
       abi: erc20Abi,
       eventName: 'Transfer',
@@ -66,12 +67,28 @@ export class IndexerService implements OnModuleInit {
         console.error(`[indexer] WebSocket error for ${address}:`, error.message)
       },
     })
+
+    this.unwatchers.set(tokenAddress, unwatch)
+  }
+
+  private unsubscribe(tokenAddress: string) {
+    this.unwatchers.get(tokenAddress)?.()
+    this.unwatchers.delete(tokenAddress)
+    this.watching.delete(tokenAddress)
+    console.log(`[indexer] Stopped watching ${tokenAddress}`)
   }
 
   private async syncTokens() {
     const tokens = await this.prisma.token.findMany()
+    const activeAddresses = new Set(tokens.map(t => t.address))
+
+    for (const addr of this.watching) {
+      if (!activeAddresses.has(addr)) this.unsubscribe(addr)
+    }
+
     const fresh = tokens.filter(t => !this.watching.has(t.address))
     for (const token of fresh) await this.startWatching(token.address)
+
     if (this.watching.size === 0) {
       console.log('[indexer] No tokens yet — waiting...')
     }
