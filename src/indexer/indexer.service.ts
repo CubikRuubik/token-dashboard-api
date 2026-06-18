@@ -54,10 +54,18 @@ export class IndexerService implements OnModuleInit {
 
         const exists = await this.prisma.transfer.findUnique({ where: { txHash }, select: { id: true } })
 
+        // Store addresses lowercased so reads (which normalize the query address)
+        // match — SQLite string comparison is case-sensitive.
         await this.prisma.transfer.upsert({
           where: { txHash },
           update: {},
-          create: { tokenAddress: address, from, to, amount, txHash },
+          create: {
+            tokenAddress: address.toLowerCase(),
+            from: from.toLowerCase(),
+            to: to.toLowerCase(),
+            amount,
+            txHash,
+          },
         })
 
         if (!exists) {

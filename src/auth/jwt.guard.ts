@@ -12,8 +12,12 @@ export class JwtAuthGuard implements CanActivate {
 
   canActivate(context: ExecutionContext): boolean {
     const req = context.switchToHttp().getRequest();
+
+    // Prefer the httpOnly cookie; fall back to a Bearer header (Swagger/CLI testing).
+    const cookieToken: string | null = req.cookies?.access_token ?? null;
     const auth: string = req.headers["authorization"] ?? "";
-    const token = auth.startsWith("Bearer ") ? auth.slice(7) : null;
+    const headerToken = auth.startsWith("Bearer ") ? auth.slice(7) : null;
+    const token = cookieToken ?? headerToken;
 
     if (!token) throw new UnauthorizedException("Missing token");
 

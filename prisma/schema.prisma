@@ -4,12 +4,21 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
 }
 
 model User {
   id        Int      @id @default(autoincrement())
   address   String   @unique
+  createdAt DateTime @default(now())
+  tokens    Token[]
+}
+
+// Single-use, short-lived nonce per address for SIWE-style login.
+model AuthNonce {
+  address   String   @id
+  nonce     String
+  expiresAt DateTime
   createdAt DateTime @default(now())
 }
 
@@ -22,7 +31,10 @@ model Token {
   chainId   Int
   createdAt DateTime @default(now())
 
-  @@unique([address, chainId])
+  userId Int
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([address, chainId, userId])
 }
 
 model Transfer {
