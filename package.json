@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "pkill -f 'nest start' 2>/dev/null; lsof -ti :${API_PORT:-3001} | xargs kill -9 2>/dev/null; nest start --watch",
     "build": "nest build",
+    "build:deploy": "prisma generate && nest build && (if [ \"$DB_DRIVER\" = \"mongo\" ]; then echo 'DB_DRIVER=mongo: skipping Prisma migrations'; else prisma migrate deploy; fi)",
     "start": "node dist/main",
     "prisma:generate": "prisma generate",
     "lint": "eslint"
