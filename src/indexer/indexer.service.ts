@@ -1,7 +1,9 @@
-import { Injectable, OnModuleInit } from '@nestjs/common'
+import { Inject, Injectable, OnModuleInit } from '@nestjs/common'
 import { createPublicClient, webSocket, erc20Abi, formatUnits } from 'viem'
 import { sepolia } from 'viem/chains'
-import { PrismaService } from '../prisma/prisma.service'
+import { TOKEN_REPO, TokenRepository } from '../db/contracts/token.repository'
+import { TRANSFER_REPO, TransferRepository } from '../db/contracts/transfer.repository'
+import { USER_REPO, UserRepository } from '../db/contracts/user.repository'
 
 @Injectable()
 export class IndexerService implements OnModuleInit {
@@ -12,7 +14,11 @@ export class IndexerService implements OnModuleInit {
   private userKey = ''
   private client: ReturnType<typeof createPublicClient>
 
-  constructor(private readonly prisma: PrismaService) {
+  constructor(
+    @Inject(TOKEN_REPO) private readonly tokens: TokenRepository,
+    @Inject(TRANSFER_REPO) private readonly transfers: TransferRepository,
+    @Inject(USER_REPO) private readonly users: UserRepository,
+  ) {
     const wsUrl = process.env.ALCHEMY_WS_URL
     if (!wsUrl) throw new Error('ALCHEMY_WS_URL is required')
     this.client = createPublicClient({ chain: sepolia, transport: webSocket(wsUrl) })
@@ -52,21 +58,10 @@ export class IndexerService implements OnModuleInit {
         const amount = formatUnits(value, decimals!)
         const txHash = log.transactionHash
 
-        const exists = await this.prisma.transfer.findUnique({ where: { txHash }, select: { id: true } })
+        const exists = await this.transfers.existsByTxHash(txHash)
 
-        // Store addresses lowercased so reads (which normalize the query address)
-        // match — SQLite string comparison is case-sensitive.
-        await this.prisma.transfer.upsert({
-          where: { txHash },
-          update: {},
-          create: {
-            tokenAddress: address.toLowerCase(),
-            from: from.toLowerCase(),
-            to: to.toLowerCase(),
-            amount,
-            txHash,
-          },
-        })
+        // The repository lowercases addresses before storing.
+        await this.transfers.saveIfNew({ tokenAddress: address, from, to, amount, txHash })
 
         if (!exists) {
           console.log(`[indexer] ${from.slice(0, 8)}… → ${to.slice(0, 8)}… ${amount}`)
@@ -111,12 +106,12 @@ export class IndexerService implements OnModuleInit {
   }
 
   private async syncTokens() {
-    const [tokens, users] = await Promise.all([
-      this.prisma.token.findMany(),
-      this.prisma.user.findMany({ select: { address: true } }),
+    const [tokenAddresses, userAddresses] = await Promise.all([
+      this.tokens.distinctAddresses(),
+      this.users.listAddresses(),
     ])
 
-    this.userAddresses = users.map(u => u.address.toLowerCase() as `0x${string}`).sort()
+    this.userAddresses = userAddresses.map(a => a.toLowerCase() as `0x${string}`).sort()
     const newUserKey = this.userAddresses.join(',')
 
     // Subscription filters are fixed when the watcher is created, so a change to
@@ -127,7 +122,7 @@ export class IndexerService implements OnModuleInit {
       this.userKey = newUserKey
     }
 
-    const activeAddresses = new Set(tokens.map(t => t.address))
+    const activeAddresses = new Set(tokenAddresses)
     for (const addr of this.watching) {
       if (!activeAddresses.has(addr)) this.unsubscribe(addr)
     }
@@ -137,8 +132,8 @@ export class IndexerService implements OnModuleInit {
       return
     }
 
-    const fresh = tokens.filter(t => !this.watching.has(t.address))
-    for (const token of fresh) await this.startWatching(token.address)
+    const fresh = tokenAddresses.filter(a => !this.watching.has(a))
+    for (const addr of fresh) await this.startWatching(addr)
 
     if (this.watching.size === 0) {
       console.log('[indexer] No tokens yet — waiting...')

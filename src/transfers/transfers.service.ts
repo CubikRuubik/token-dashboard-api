@@ -1,24 +1,21 @@
-import { Injectable } from "@nestjs/common";
-import { PrismaService } from "../prisma/prisma.service";
+import { Inject, Injectable } from "@nestjs/common";
+import { TRANSFER_REPO, TransferRepository } from "../db/contracts/transfer.repository";
+import { TOKEN_REPO, TokenRepository } from "../db/contracts/token.repository";
 
 @Injectable()
 export class TransfersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    @Inject(TRANSFER_REPO) private readonly transfers: TransferRepository,
+    @Inject(TOKEN_REPO) private readonly tokens: TokenRepository,
+  ) {}
 
   async findByAddress(address: string) {
-    const normalized = address.toLowerCase();
-    const transfers = await this.prisma.transfer.findMany({
-      where: { OR: [{ from: normalized }, { to: normalized }] },
-      orderBy: { createdAt: "desc" },
-    });
+    const transfers = await this.transfers.findByParticipant(address);
 
     const addresses = [...new Set(transfers.map((t) => t.tokenAddress))];
-    const tokens = await this.prisma.token.findMany({
-      where: { address: { in: addresses } },
-      select: { address: true, symbol: true },
-    });
+    const tokenSymbols = await this.tokens.listByAddresses(addresses);
     const symbolMap = Object.fromEntries(
-      tokens.map((t) => [t.address.toLowerCase(), t.symbol]),
+      tokenSymbols.map((t) => [t.address.toLowerCase(), t.symbol]),
     );
 
     return transfers.map((t) => ({

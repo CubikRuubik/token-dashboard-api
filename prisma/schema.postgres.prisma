@@ -1,6 +1,6 @@
 generator client {
   provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  output   = "../src/generated/postgres"
 }
 
 datasource db {
@@ -8,7 +8,7 @@ datasource db {
 }
 
 model User {
-  id        Int      @id @default(autoincrement())
+  id        String   @id @default(uuid())
   address   String   @unique
   createdAt DateTime @default(now())
   tokens    Token[]
@@ -23,7 +23,7 @@ model AuthNonce {
 }
 
 model Token {
-  id        Int      @id @default(autoincrement())
+  id        String   @id @default(uuid())
   address   String
   name      String
   symbol    String
@@ -31,14 +31,14 @@ model Token {
   chainId   Int
   createdAt DateTime @default(now())
 
-  userId Int
-  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([address, chainId, userId])
 }
 
 model Transfer {
-  id           Int      @id @default(autoincrement())
+  id           String   @id @default(uuid())
   tokenAddress String
   from         String
   to           String

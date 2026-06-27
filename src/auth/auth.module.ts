@@ -6,9 +6,13 @@ import { JwtAuthGuard } from "./jwt.guard";
 
 @Module({
   imports: [
-    JwtModule.register({
-      secret: process.env.JWT_SECRET,
-      signOptions: { expiresIn: "24h" },
+    // registerAsync's factory runs at DI-time (after main.ts loads .env.local),
+    // so JWT_SECRET is populated — register() would read it too early (undefined).
+    JwtModule.registerAsync({
+      useFactory: () => ({
+        secret: process.env.JWT_SECRET,
+        signOptions: { expiresIn: "24h" },
+      }),
     }),
   ],
   controllers: [AuthController],

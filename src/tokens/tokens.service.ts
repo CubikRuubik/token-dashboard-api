@@ -1,31 +1,22 @@
-import { Injectable, NotFoundException } from '@nestjs/common'
-import { PrismaService } from '../prisma/prisma.service'
+import { Inject, Injectable, NotFoundException } from '@nestjs/common'
+import { TOKEN_REPO, TokenRepository } from '../db/contracts/token.repository'
 import { CreateTokenDto } from './create-token.dto'
 
 @Injectable()
 export class TokensService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(@Inject(TOKEN_REPO) private readonly tokens: TokenRepository) {}
 
-  findAll(chainId: number, userId: number) {
-    return this.prisma.token.findMany({
-      where: { chainId, userId },
-      orderBy: { createdAt: 'asc' },
-    })
+  findAll(chainId: number, userId: string) {
+    return this.tokens.listByOwner(userId, chainId)
   }
 
-  upsert(dto: CreateTokenDto, userId: number) {
-    // Normalize the address so it matches the indexer's lowercased storage.
-    const address = dto.address.toLowerCase()
-    return this.prisma.token.upsert({
-      where: { address_chainId_userId: { address, chainId: dto.chainId, userId } },
-      update: {},
-      create: { ...dto, address, userId },
-    })
+  upsert(dto: CreateTokenDto, userId: string) {
+    // Address normalization happens inside the repository.
+    return this.tokens.upsert({ ...dto, userId })
   }
 
-  async delete(id: number, userId: number) {
-    // Scope deletion to the owner so a user can't delete another user's token.
-    const { count } = await this.prisma.token.deleteMany({ where: { id, userId } })
-    if (count === 0) throw new NotFoundException('Token not found')
+  async delete(id: string, userId: string) {
+    const ok = await this.tokens.deleteOwned(id, userId)
+    if (!ok) throw new NotFoundException('Token not found')
   }
 }

@@ -1,7 +1,7 @@
 import {
   Controller, Get, Post, Delete,
   Query, Param, Body, Request,
-  HttpCode, ParseIntPipe, BadRequestException, UseGuards,
+  HttpCode, BadRequestException, UseGuards,
 } from '@nestjs/common'
 import { ApiTags, ApiOperation, ApiQuery, ApiParam, ApiCookieAuth } from '@nestjs/swagger'
 import { JwtAuthGuard } from '../auth/jwt.guard'
@@ -37,7 +37,7 @@ export class TokensController {
   @ApiParam({ name: 'id', description: 'Token database ID' })
   @Delete(':id')
   @HttpCode(204)
-  async remove(@Param('id', ParseIntPipe) id: number, @Request() req: any) {
+  async remove(@Param('id') id: string, @Request() req: any) {
     await this.tokens.delete(id, req.user.uid)
   }
 }
